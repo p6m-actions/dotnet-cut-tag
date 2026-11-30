@@ -207,3 +207,16 @@ Your repository must have a `Directory.Build.props` file with a `<VersionPrefix>
    - Commits the version change (if `commit-changes` is true)
    - Creates a new tag (e.g., `v1.0.1`)
 5. **Push**: Pushes both the commit and tag to the repository (unless `skip-push` is true)
+
+### Versions that are already tagged
+
+The action never creates a tag that already exists on the remote. If `Directory.Build.props` has fallen behind the tags (a lost bump, a revert), it moves forward to the first untagged patch version. It stops with an error after 50 tagged versions in a row.
+
+### Rejected pushes
+
+A push can be rejected when another merge lands while the workflow runs, or when GitHub has a transient error. The action tries up to 3 times:
+
+- **Commit rejected:** it resets to the branch's current tip, recomputes the version there, and commits and tags again. The tag always marks a commit that is on the branch. Later steps that build from the working tree build that commit.
+- **Commit pushed, tag rejected:** it retries the tag push only, so no extra bump commit is made.
+
+If every attempt fails, the run fails without leaving a tag. Re-running the workflow is safe.
