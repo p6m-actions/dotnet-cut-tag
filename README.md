@@ -23,6 +23,16 @@ Add this action to your workflow after checking out your code:
     version-level: "patch" # Options: patch, minor, major
 ```
 
+## Customer setup
+
+This action pushes its version tag, and its version commit when it bumps `Directory.Build.props`, as the **P6M Ybor GitHub App** (`p6m-ybor[bot]`).
+If the repository uses GitHub Rulesets that require pull requests or block direct pushes,
+add the app as a bypass entity first, or the push is rejected:
+
+- [Allow P6M Ybor Automation Through Rulesets](https://developer.p6m.dev/docs/setup/scm/github/p6m-ybor-ruleset-bypass)
+
+The calling workflow also needs `id-token: write` so the action can exchange its OIDC token for the app credential.
+
 ## Inputs
 
 | Input | Description | Required | Default |
@@ -53,6 +63,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build-and-release:
@@ -100,6 +111,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
