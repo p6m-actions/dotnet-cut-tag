@@ -148,28 +148,37 @@ local function count(list, value)
   return n
 end
 
+-- The claims each proof discharges live in the design docs (`prova owed`, `prova specs backfill`).
+local V = "docs/design/versioning.md#"
+local P = "docs/design/publishing.md#"
+
 local function expect_ok(t, r)
   t:expect(r.code, "exit code (log:\n" .. r.log .. ")"):equals(0)
 end
 
 prova.describe("the success path", function()
-  prova.test_each("a {level} bump commits, tags and pushes", {
+  for _, case in ipairs({
     { level = "patch", want = "1.4.3" },
     { level = "minor", want = "1.5.0" },
     { level = "major", want = "2.0.0" },
-  }, function(t, case)
-    local w = world(t, { props = "1.4.2" })
-    local r = w.cut({ INPUT_VERSION_LEVEL = case.level })
-    expect_ok(t, r)
-    t:expect(r.out.version, "version output"):equals(case.want)
-    t:expect(r.out.tag, "tag output"):equals("v" .. case.want)
-    t:expect(w.origin_tags(), "origin's tags"):equals({ "v" .. case.want })
-    t:expect(w.tag_commit("v" .. case.want), "the tag marks main"):equals(w.main())
-    t:expect(w.origin_props(), "main's props"):contains("<VersionPrefix>" .. case.want .. "</VersionPrefix>")
-    t:expect(w.subjects()[1], "bump commit"):equals("Bump version to " .. case.want .. " [skip ci]")
-  end)
+  }) do
+    prova.test("a " .. case.level .. " bump commits, tags and pushes", {
+      covers = { V .. "props-is-the-version", V .. "bump-level", V .. "bump-commit", V .. "tag-marks-release", P .. "branch-of-detached" },
+    }, function(t)
+      local w = world(t, { props = "1.4.2" })
+      local r = w.cut({ INPUT_VERSION_LEVEL = case.level })
+      expect_ok(t, r)
+      t:expect(r.out.version, "version output"):equals(case.want)
+      t:expect(r.out.tag, "tag output"):equals("v" .. case.want)
+      t:expect(w.origin_tags(), "origin's tags"):equals({ "v" .. case.want })
+      t:expect(w.tag_commit("v" .. case.want), "the tag marks main"):equals(w.main())
+      t:expect(w.origin_props(), "main's props"):contains("<VersionPrefix>" .. case.want .. "</VersionPrefix>")
+      t:expect(w.subjects()[1], "bump commit"):equals("Bump version to " .. case.want .. " [skip ci]")
+      t:expect(trim(git(w.origin, { "cat-file", "-t", "v" .. case.want })), "an annotated tag"):equals("tag")
+    end)
+  end
 
-  prova.test("an invalid level is refused and pushes nothing", function(t)
+  prova.test("an invalid level is refused and pushes nothing", { covers = V .. "invalid-level-refused" }, function(t)
     local w = world(t, { props = "1.0.0" })
     local r = w.cut({ INPUT_VERSION_LEVEL = "huge" })
     t:expect(r.code, "exit code"):never():equals(0)
@@ -178,13 +187,15 @@ prova.describe("the success path", function()
     t:expect(#w.subjects(), "commits on main"):equals(1)
   end)
 
-  prova.test("the commit message template takes {version}", function(t)
+  prova.test("the commit message template takes {version}", { covers = V .. "bump-commit" }, function(t)
     local w = world(t, { props = "1.0.0" })
     expect_ok(t, w.cut({ INPUT_COMMIT_MESSAGE = "release {version}" }))
     t:expect(w.subjects()[1]):equals("release 1.0.1")
   end)
 
-  prova.test("without a props file the latest tag is the version and nothing is committed", function(t)
+  prova.test("without a props file the latest tag is the version and nothing is committed", {
+    covers = { V .. "tag-driven-mode", V .. "tag-marks-release" },
+  }, function(t)
     local w = world(t, { tags = { "v2.3.4", "v2.10.0-rc1", "v2.3.10" } })
     local r = w.cut({})
     expect_ok(t, r)
@@ -194,7 +205,15 @@ prova.describe("the success path", function()
     t:expect(w.tag_commit("v2.3.11"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test("skip-push tags locally and leaves origin alone", function(t)
+  prova.test("without a props file or a release tag the version starts from 0.0.0", { covers = V .. "tag-driven-mode" }, function(t)
+    local w = world(t, {})
+    local r = w.cut({})
+    expect_ok(t, r)
+    t:expect(r.out.tag):equals("v0.0.1")
+    t:expect(w.origin_tags()):equals({ "v0.0.1" })
+  end)
+
+  prova.test("skip-push tags locally and leaves origin alone", { covers = P .. "skip-push-local" }, function(t)
     local w = world(t, { props = "1.0.0" })
     local r = w.cut({ INPUT_SKIP_PUSH = "true" })
     expect_ok(t, r)
@@ -203,7 +222,9 @@ prova.describe("the success path", function()
     t:expect(trim(git(w.work, { "tag", "-l", "v1.0.1" })), "local tag"):equals("v1.0.1")
   end)
 
-  prova.test("commit-changes off tags the checkout without a bump commit", function(t)
+  prova.test("commit-changes off tags the checkout without a bump commit", {
+    covers = { V .. "commit-changes-off", V .. "tag-marks-release" },
+  }, function(t)
     local w = world(t, { props = "1.0.0" })
     local r = w.cut({ INPUT_COMMIT_CHANGES = "false" })
     expect_ok(t, r)
@@ -214,7 +235,7 @@ prova.describe("the success path", function()
 end)
 
 prova.describe("versions that are already tagged", function()
-  prova.test("a props file behind the tags moves to the first free patch", function(t)
+  prova.test("a props file behind the tags moves to the first free patch", { covers = V .. "never-reuse-a-tag" }, function(t)
     local w = world(t, { props = "1.0.0", tags = { "v1.0.1", "v1.0.2" } })
     local r = w.cut({})
     expect_ok(t, r)
@@ -222,7 +243,7 @@ prova.describe("versions that are already tagged", function()
     t:expect(w.origin_props()):contains("<VersionPrefix>1.0.3</VersionPrefix>")
   end)
 
-  prova.test("an origin that can't be asked stops the run before any bump", function(t)
+  prova.test("an origin that can't be asked stops the run before any bump", { covers = V .. "unknown-is-not-free" }, function(t)
     local w = world(t, { props = "1.0.0" })
     git(w.work, { "remote", "set-url", "origin", w.root .. "/gone.git" })
     local r = w.cut({})
@@ -232,7 +253,7 @@ prova.describe("versions that are already tagged", function()
     t:expect(#lines(git(w.work, { "log", "--format=%s" })), "local commits"):equals(1)
   end)
 
-  prova.test("50 taken versions in a row stop the run", function(t)
+  prova.test("50 taken versions in a row stop the run", { covers = V .. "skip-limit" }, function(t)
     local taken = {}
     for i = 1, 50 do taken[#taken + 1] = "v1.0." .. i end
     local w = world(t, { props = "1.0.0", tags = taken })
@@ -245,7 +266,7 @@ prova.describe("versions that are already tagged", function()
 end)
 
 prova.describe("rejected pushes", function()
-  prova.test("another merge mid-run: the bump is redone on the branch tip", function(t)
+  prova.test("another merge mid-run: the bump is redone on the branch tip", { covers = P .. "redo-from-tip" }, function(t)
     local w = world(t, { props = "1.0.0" })
     w.land_other(function(dir) fs.write(dir .. "/feature.txt", "other\n") end)
     local r = w.cut({})
@@ -255,7 +276,9 @@ prova.describe("rejected pushes", function()
     t:expect(w.tag_commit("v1.0.1"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test("a concurrent release: the next version, one bump", function(t)
+  prova.test("a concurrent release: the next version, one bump", {
+    covers = { V .. "never-reuse-a-tag", P .. "redo-from-tip", P .. "one-bump-per-release" },
+  }, function(t)
     local w = world(t, { props = "1.0.0" })
     local other = w.land_other(function(dir) fs.write(dir .. "/Directory.Build.props", props_xml("1.0.1")) end)
     git(other, { "tag", "-a", "v1.0.1", "-m", "v1.0.1" })
@@ -268,7 +291,9 @@ prova.describe("rejected pushes", function()
     t:expect(w.tag_commit("v1.0.2"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test("a tag push rejected once is retried alone: no second bump", function(t)
+  prova.test("a tag push rejected once is retried alone: no second bump", {
+    covers = { P .. "tag-only-retry", P .. "one-bump-per-release" },
+  }, function(t)
     local w = world(t, { props = "1.0.0" })
     w.reject("refs/tags/*", 1)
     local r = w.cut({})
@@ -279,7 +304,9 @@ prova.describe("rejected pushes", function()
     t:expect(w.tag_commit("v1.0.1"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test("a branch push rejected once is redone from the tip", function(t)
+  prova.test("a branch push rejected once is redone from the tip", {
+    covers = { P .. "redo-from-tip", P .. "one-bump-per-release" },
+  }, function(t)
     local w = world(t, { props = "1.0.0" })
     w.reject("refs/heads/*", 1)
     local r = w.cut({})
@@ -289,7 +316,7 @@ prova.describe("rejected pushes", function()
     t:expect(#w.subjects(), "commits on main"):equals(2)
   end)
 
-  prova.test("a permanent rejection fails after 3 attempts and leaves no tag", function(t)
+  prova.test("a permanent rejection fails after 3 attempts and leaves no tag", { covers = P .. "bounded-attempts" }, function(t)
     local w = world(t, { props = "1.0.0" })
     w.reject("refs/tags/*", nil)
     local r = w.cut({})
@@ -299,7 +326,9 @@ prova.describe("rejected pushes", function()
   end)
 
   -- Julian's review on #6: the props file was left bumped, so the retry bumped again.
-  prova.test("commit-changes off: a rejected tag push still releases the next version", function(t)
+  prova.test("commit-changes off: a rejected tag push still releases the next version", {
+    covers = P .. "retry-from-unbumped-file",
+  }, function(t)
     local w = world(t, { props = "1.0.0" })
     w.reject("refs/tags/*", 1)
     local r = w.cut({ INPUT_COMMIT_CHANGES = "false" })
@@ -314,7 +343,7 @@ prova.describe("a checkout that is not on a branch", function()
     git(w.work, { "checkout", "-q", "--detach", "HEAD" })
   end
 
-  prova.test("a push to a branch pushes the bump to that branch", function(t)
+  prova.test("a push to a branch pushes the bump to that branch", { covers = P .. "branch-of-detached" }, function(t)
     local w = world(t, { props = "1.0.0" })
     detach(w)
     local r = w.cut({ GITHUB_REF = "refs/heads/main", GITHUB_REF_NAME = "main" })
@@ -323,21 +352,25 @@ prova.describe("a checkout that is not on a branch", function()
     t:expect(w.tag_commit("v1.0.1"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test_each("a run on {label} is refused: no branch is made, no tag is pushed", {
+  for _, case in ipairs({
     { label = "a pull request", ref = "refs/pull/6/merge", name = "6/merge" },
     { label = "a tag", ref = "refs/tags/v9.9.9", name = "v9.9.9" },
     { label = "no ref", ref = "", name = "" },
-  }, function(t, case)
-    local w = world(t, { props = "1.0.0" })
-    detach(w)
-    local r = w.cut({ GITHUB_REF = case.ref, GITHUB_REF_NAME = case.name })
-    t:expect(r.code, "exit code"):never():equals(0)
-    t:expect(r.log):contains("not on a branch")
-    t:expect(w.origin_branches(), "origin's branches"):equals({ "main" })
-    t:expect(w.origin_tags(), "origin's tags"):equals({})
-  end)
+  }) do
+    prova.test("a run on " .. case.label .. " is refused: no branch is made, no tag is pushed", {
+      covers = P .. "no-branch-refused",
+    }, function(t)
+      local w = world(t, { props = "1.0.0" })
+      detach(w)
+      local r = w.cut({ GITHUB_REF = case.ref, GITHUB_REF_NAME = case.name })
+      t:expect(r.code, "exit code"):never():equals(0)
+      t:expect(r.log):contains("not on a branch")
+      t:expect(w.origin_branches(), "origin's branches"):equals({ "main" })
+      t:expect(w.origin_tags(), "origin's tags"):equals({})
+    end)
+  end
 
-  prova.test("skip-push needs no branch", function(t)
+  prova.test("skip-push needs no branch", { covers = P .. "skip-push-local" }, function(t)
     local w = world(t, { props = "1.0.0" })
     detach(w)
     expect_ok(t, w.cut({ INPUT_SKIP_PUSH = "true", GITHUB_REF = "refs/pull/6/merge" }))

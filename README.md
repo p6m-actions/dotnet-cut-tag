@@ -225,12 +225,32 @@ If every attempt fails, the run fails without leaving a tag. Re-running the work
 
 The bump commit is pushed to the checked-out branch. On a detached checkout, it goes to the branch the workflow ran on (`GITHUB_REF` is `refs/heads/<branch>`). A run on a pull request or a tag has no branch to push to, so the action stops with an error before bumping anything. Set `skip-push: true` to tag locally in those runs.
 
+## Design
+
+The action's behavior is specified in two design documents:
+
+- [Versioning](docs/design/versioning.md): where the version comes from, how it's bumped, and how
+  tags that already exist are skipped.
+- [Publishing](docs/design/publishing.md): which branch the release is pushed to, and how rejected
+  pushes are retried.
+
+The sections in [How It Works](#how-it-works) summarize them. Where the two disagree, the design
+documents are the specification.
+
 ## Development
 
-The action's logic is `scripts/cut-tag.sh`. Its proofs in `proofs/` run it against local bare repositories, covering the success path, versions that are already tagged, rejected pushes and detached checkouts. Run them from the repository root with [Prova](https://github.com/prova-rs/prova):
+The action's logic is `scripts/cut-tag.sh`. Its proofs in `proofs/` run it against local bare
+repositories with [Prova](https://github.com/prova-rs/prova), so nothing reaches GitHub.
 
-```bash
-prova
-```
+Each normative statement in the design documents carries a `<!-- claim: id -->` anchor, and each
+proof names the claims it proves with `covers`. The design documents are declared as Prova's spec
+source in `.prova/prova.toml`, which links the documents, the claims, and the proofs into one chain.
 
-The `Proofs` workflow runs them on every pull request.
+From the repository root, use the following commands:
+
+- Run the proofs: `prova`
+- List claims that no proof covers: `prova owed`
+- List proofs that no claim backs: `prova specs backfill`
+
+When you change the action's behavior, update the design document first, then the proof that
+covers the claim, then the script. The `Proofs` workflow runs the proofs on every pull request.

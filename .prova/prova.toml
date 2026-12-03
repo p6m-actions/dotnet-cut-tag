@@ -13,3 +13,10 @@ must_run = ["bash", "git"]
 
 [requires]
 prova = ">= 0.30"
+
+# The design docs are the spec: each normative sentence carries a `<!-- claim: id -->` anchor,
+# and each proof names the claims it discharges with `covers`. `prova owed` lists claims no proof
+# covers; `prova specs backfill` lists proofs no claim backs.
+[[specs.source]]
+type = "directory"
+path = "docs/design"
