@@ -42,6 +42,5 @@ pids
 *.seed
 *.pid.lock
 # Prova: `.luarc.json` holds absolute paths into this machine's prova data dir (written on any
-# run), and `.prova/` holds local run records.
+# run). Prova's run state under `.prova/` ignores itself; the manifest there is tracked.
 /.luarc.json
-/.prova/

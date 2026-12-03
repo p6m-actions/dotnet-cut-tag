@@ -1,0 +1,15 @@
+# Proofs for scripts/cut-tag.sh. Run `prova` from the repository root.
+#
+# This manifest lives in the `.prova/` nook; every path below resolves against the repository
+# root (the nook's parent). Each proof drives the script against local bare repositories, so
+# nothing reaches GitHub.
+[run]
+proofs = ["proofs"]
+
+# The proofs shell out to bash and git. Locally a missing tool skips; in CI it is guaranteed, so
+# a runner without one fails the run instead of skipping everything and exiting green.
+[profiles.ci]
+must_run = ["bash", "git"]
+
+[requires]
+prova = ">= 0.30"

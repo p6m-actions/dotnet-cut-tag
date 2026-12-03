@@ -323,10 +323,10 @@ prova.describe("a checkout that is not on a branch", function()
     t:expect(w.tag_commit("v1.0.1"), "the tag marks main"):equals(w.main())
   end)
 
-  prova.test_each("a run on {ref} is refused: no branch is made, no tag is pushed", {
-    { ref = "refs/pull/6/merge", name = "6/merge" },
-    { ref = "refs/tags/v9.9.9", name = "v9.9.9" },
-    { ref = "", name = "" },
+  prova.test_each("a run on {label} is refused: no branch is made, no tag is pushed", {
+    { label = "a pull request", ref = "refs/pull/6/merge", name = "6/merge" },
+    { label = "a tag", ref = "refs/tags/v9.9.9", name = "v9.9.9" },
+    { label = "no ref", ref = "", name = "" },
   }, function(t, case)
     local w = world(t, { props = "1.0.0" })
     detach(w)
