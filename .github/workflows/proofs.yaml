@@ -17,12 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # prova-rs/run-action v1.0.51, pinned to its commit.
-      - uses: prova-rs/run-action@efd4f148571414a60fadf08c241f8b4beb227c1a
+      # prova-rs/run-action v1.0.52, pinned to its commit.
+      - uses: prova-rs/run-action@6681aec3bea505a09a746ae7f8cd8b4359a91e37
         with:
           profile: ci
-          # The suite declares no packages, so there is nothing to cache. Off, the action skips
-          # its actions/cache step, which targets the deprecated Node.js 20.
+          # The suite declares no packages, so there is nothing to cache.
           cache-packages: "false"
 
       # The design docs are the spec (docs/design/): every claim there must be evidenced by a
