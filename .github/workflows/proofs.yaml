@@ -1,0 +1,23 @@
+name: Proofs
+
+# Runs the Prova proofs for scripts/cut-tag.sh (prova.toml, proofs/). They drive the script
+# against local bare repositories only, so the job needs no secrets and pushes nothing.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  proofs:
+    name: Prova
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # prova-rs/run-action v1.0.51, pinned to its commit.
+      - uses: prova-rs/run-action@efd4f148571414a60fadf08c241f8b4beb227c1a
+        with:
+          profile: ci

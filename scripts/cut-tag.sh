@@ -8,6 +8,7 @@
 #   INPUT_COMMIT_MESSAGE    commit message; {version} is replaced
 #   INPUT_SKIP_PUSH         "true" to stay local (no push, no remote lookups)
 #   INPUT_MAX_ATTEMPTS      push attempts before giving up (default 3)
+#   INPUT_RETRY_DELAY       seconds of backoff per attempt (default 5)
 #
 # Outputs (GITHUB_OUTPUT): version, tag, mode
 #
@@ -38,7 +39,16 @@ esac
 if [ -f "$props" ]; then mode="props"; else mode="tags"; fi
 echo "mode=$mode" >> "$output"
 
-branch=$(git symbolic-ref --short -q HEAD || echo "${GITHUB_REF_NAME:-}")
+# The branch a bump commit is pushed to: the checked-out branch, else (a detached
+# checkout) the branch the workflow ran on. A run on a pull request or a tag has no
+# branch to push to, so it is refused rather than pushed to a new branch named
+# after its ref.
+branch=$(git symbolic-ref --short -q HEAD || true)
+if [ -z "$branch" ]; then
+  case "${GITHUB_REF:-}" in
+    refs/heads/?*) branch="${GITHUB_REF#refs/heads/}" ;;
+  esac
+fi
 
 # True when tag v$1 exists on the remote. Exit 2 from ls-remote means "no such ref";
 # anything else is a real failure, never read as "free".
@@ -56,7 +66,7 @@ remote_tag_exists() {
 current_version() {
   if [ "$mode" = "props" ]; then
     local v
-    v=$(grep -oP '<VersionPrefix>\K[^<]+' "$props" || true)
+    v=$(sed -n 's|.*<VersionPrefix>\([^<]*\)</VersionPrefix>.*|\1|p' "$props" | head -n 1)
     if [ -z "$v" ]; then
       echo "Error: Could not find VersionPrefix in $props" >&2
       exit 1
@@ -117,6 +127,19 @@ cut() {
 
 pushes_commit() { [ "$mode" = "props" ] && [ "$commit_changes" = "true" ]; }
 
+if pushes_commit && [ "$skip_push" != "true" ] && [ -z "$branch" ]; then
+  echo "Error: the checkout is not on a branch (ref: ${GITHUB_REF:-none}). The bump commit needs a branch to push to: run this from a push to a branch, or set skip-push."
+  exit 1
+fi
+
+# With commit-changes off, the bumped props file is never committed, so a retry must
+# start from the file as it was, not from the version this attempt wrote into it.
+props_backup=""
+if [ "$mode" = "props" ] && ! pushes_commit; then
+  props_backup=$(mktemp)
+  cp "$props" "$props_backup"
+fi
+
 cut
 
 if [ "$skip_push" = "true" ]; then
@@ -152,6 +175,8 @@ else
     if pushes_commit; then
       git fetch --quiet origin "$branch"
       git reset --hard FETCH_HEAD
+    elif [ -n "$props_backup" ]; then
+      cp "$props_backup" "$props"
     fi
     cut
   done

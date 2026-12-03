@@ -220,3 +220,17 @@ A push can be rejected when another merge lands while the workflow runs, or when
 - **Commit pushed, tag rejected:** it retries the tag push only, so no extra bump commit is made.
 
 If every attempt fails, the run fails without leaving a tag. Re-running the workflow is safe.
+
+### Runs that are not on a branch
+
+The bump commit is pushed to the checked-out branch. On a detached checkout, it goes to the branch the workflow ran on (`GITHUB_REF` is `refs/heads/<branch>`). A run on a pull request or a tag has no branch to push to, so the action stops with an error before bumping anything. Set `skip-push: true` to tag locally in those runs.
+
+## Development
+
+The action's logic is `scripts/cut-tag.sh`. Its proofs in `proofs/` run it against local bare repositories, covering the success path, versions that are already tagged, rejected pushes and detached checkouts. Run them from the repository root with [Prova](https://github.com/prova-rs/prova):
+
+```bash
+prova
+```
+
+The `Proofs` workflow runs them on every pull request.
