@@ -21,3 +21,6 @@ jobs:
       - uses: prova-rs/run-action@efd4f148571414a60fadf08c241f8b4beb227c1a
         with:
           profile: ci
+          # The suite declares no packages, so there is nothing to cache. Off, the action skips
+          # its actions/cache step, which targets the deprecated Node.js 20.
+          cache-packages: "false"
