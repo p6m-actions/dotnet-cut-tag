@@ -82,7 +82,7 @@ current_version() {
 }
 
 # Bump from the working tree, skip versions already tagged, commit and tag locally.
-cut() {
+bump_and_tag() {
   local current major minor patch skips=0
   current=$(current_version)
   echo "Current version: $current"
@@ -140,7 +140,7 @@ if [ "$mode" = "props" ] && ! pushes_commit; then
   cp "$props" "$props_backup"
 fi
 
-cut
+bump_and_tag
 
 if [ "$skip_push" = "true" ]; then
   echo "Skipping push (skip-push is true)"
@@ -178,7 +178,7 @@ else
     elif [ -n "$props_backup" ]; then
       cp "$props_backup" "$props"
     fi
-    cut
+    bump_and_tag
   done
 fi
 
